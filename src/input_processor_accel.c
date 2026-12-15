@@ -39,6 +39,7 @@ struct accel_data {
     int64_t last_time_ms[ACCEL_MAX_CODES];
     int32_t last_phys[ACCEL_MAX_CODES];
     int16_t remainders[ACCEL_MAX_CODES];
+    uint32_t ema_cps[ACCEL_MAX_CODES];
 };
 
 static inline uint32_t clamp_u32(uint32_t v, uint32_t lo, uint32_t hi) {
@@ -86,23 +87,17 @@ static uint32_t compute_factor_scaled(const struct accel_config *cfg, uint32_t c
     const uint32_t v2 = (cfg->speed_max > v1) ? cfg->speed_max : (v1 + 1);
     const uint8_t e = cfg->acceleration_exponent ? cfg->acceleration_exponent : 1;
 
-    const uint32_t base = (f_min > 1000) ? f_min : 1000;
-
     if (cps <= v1) {
-        uint32_t t = (v1 == 0) ? SCALE : (uint32_t)((uint64_t)cps * SCALE / v1);
-        uint32_t shaped = pow_scaled(t, e);
-        int32_t span = (int32_t)base - (int32_t)f_min;
-        int32_t f = (int32_t)f_min + (int32_t)((int64_t)span * shaped / SCALE);
-        return clamp_u32((uint32_t)f, f_min, base);
-    } else if (cps >= v2) {
-        return f_max;
-    } else {
-        uint32_t t = (uint32_t)((uint64_t)(cps - v1) * SCALE / (v2 - v1));
-        uint32_t shaped = pow_scaled(t, e);
-        int32_t span = (int32_t)f_max - (int32_t)base;
-        int32_t f = (int32_t)base + (int32_t)((int64_t)span * shaped / SCALE);
-        return clamp_u32((uint32_t)f, base, f_max);
+        return f_min;
     }
+    if (cps >= v2) {
+        return f_max;
+    }
+
+    uint32_t t = (uint32_t)(((uint64_t)(cps - v1) * SCALE) / (v2 - v1));
+    uint32_t shaped = pow_scaled(t, e);
+    uint32_t f = f_min + (uint32_t)(((uint64_t)(f_max - f_min) * shaped) / SCALE);
+    return clamp_u32(f, f_min, f_max);
 }
 
 static int accel_handle_event(const struct device *dev, struct input_event *event,
@@ -125,32 +120,41 @@ static int accel_handle_event(const struct device *dev, struct input_event *even
     }
 
     const int32_t raw = event->value;
-    const int64_t now = k_uptime_get();
-
     if (raw == 0) {
-        data->last_time_ms[idx] = now;
         return ZMK_INPUT_PROC_CONTINUE;
     }
 
-    uint32_t dt_ms = 1;
-    if (data->last_time_ms[idx] > 0 && now > data->last_time_ms[idx]) {
+    const int64_t now = k_uptime_get();
+    bool is_new_stroke = (data->last_time_ms[idx] == 0);
+    uint32_t dt_ms = 12;
+
+    if (!is_new_stroke) {
         int64_t diff = now - data->last_time_ms[idx];
-        if (diff > 100) {
-            diff = 100;
+        if (diff > 120 || diff < 0) {
+            is_new_stroke = true;
+            dt_ms = 12;
+        } else {
+            dt_ms = clamp_u32((uint32_t)diff, 4, 60);
         }
-        dt_ms = (uint32_t)diff;
     }
 
+    bool reversed = (!is_new_stroke) && ((int64_t)data->last_phys[idx] * (int64_t)raw < 0);
+
     uint32_t abs_raw = (raw < 0) ? (uint32_t)(-(int64_t)raw) : (uint32_t)raw;
-    uint32_t cps = (uint32_t)(((uint64_t)abs_raw * 1000ULL) / dt_ms);
+    uint32_t inst_cps = (uint32_t)(((uint64_t)abs_raw * 1000ULL) / dt_ms);
+
+    uint32_t cps = (is_new_stroke || reversed) ? inst_cps : ((data->ema_cps[idx] + inst_cps) / 2);
+    data->ema_cps[idx] = cps;
 
     uint32_t factor = compute_factor_scaled(cfg, cps);
-
-    if ((int64_t)data->last_phys[idx] * (int64_t)raw < 0 && factor > 1000) {
-        factor = 1000;
+    if (reversed) {
+        factor = clamp_u32(cfg->min_factor, 100, 20000);
     }
 
     if (cfg->track_remainders) {
+        if (is_new_stroke || reversed) {
+            data->remainders[idx] = (raw > 0) ? (SCALE / 2) : -(SCALE / 2);
+        }
         int64_t total = (int64_t)raw * (int64_t)factor + (int64_t)data->remainders[idx];
         int32_t out = (int32_t)(total / SCALE);
         int32_t rem = (int32_t)(total - (int64_t)out * SCALE);
