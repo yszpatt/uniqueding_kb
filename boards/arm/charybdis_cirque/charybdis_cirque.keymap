@@ -7,6 +7,8 @@
 #include <behaviors/mouse_move.dtsi>
 #include <dt-bindings/zmk/mouse.h>
 #include <input/processors.dtsi>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <behaviors/input_gestures_accel.dtsi>
 
 
 #define DEF 0
@@ -20,9 +22,19 @@
 
 #define AS(keycode) &as LS(keycode) keycode
 
+&pointer_accel {
+  input-type = <INPUT_EV_REL>;
+  track-remainders;
+  min-factor = <550>;
+  max-factor = <2600>;
+  speed-threshold = <1200>;
+  speed-max = <5500>;
+  acceleration-exponent = <2>;
+};
+
 / {
   mouse_listener {
-    input-processors = <&zip_xy_scaler 3 4>, <&zip_temp_layer MSE 300>;
+    input-processors = <&pointer_accel>, <&zip_temp_layer MSE 300>;
 
     scroller {
       layers = <SCR>;
