@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+
+config ZMK_INPUT_PROCESSOR_ACCELERATION
+    bool "Enable input processor acceleration"
+    default y
+    depends on ZMK_POINTING
+    depends on INPUT
+    depends on DT_HAS_ZMK_INPUT_PROCESSOR_ACCELERATION_ENABLED
+    help
+        Enables velocity-based acceleration for relative pointer input events.

@@ -1,8 +1,10 @@
 name: charybdis_cirque
 build:
+  cmake: .
+  kconfig: Kconfig
   depends:
     - zmk-driver-pmw3360
     - zmk-driver-azoteq-iqs5xx
-    - zmk-input-processor-acceleration
   settings:
     board_root: .
+    dts_root: .

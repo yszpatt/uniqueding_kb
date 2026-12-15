@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: MIT
+# Derived from oleksandrmaslov/zmk-pointing-acceleration (MIT License)
+
+description: ZMK Velocity-Based Pointer Acceleration Input Processor
+
+compatible: "zmk,input-processor-acceleration"
+
+include: ip_zero_param.yaml
+
+properties:
+  input-type:
+    type: int
+    required: true
+    description: Input event type to accelerate (e.g. INPUT_EV_REL for relative events)
+
+  min-factor:
+    type: int
+    default: 1000
+    description: Minimum pointer speed factor (scaled by 1000).
+
+  max-factor:
+    type: int
+    default: 3500
+    description: Maximum pointer speed factor (scaled by 1000).
+
+  speed-threshold:
+    type: int
+    default: 1000
+    description: Pointer speed (counts per second) at which acceleration factor reaches 1.0.
+
+  speed-max:
+    type: int
+    default: 6000
+    description: Pointer speed (counts per second) at which the acceleration factor reaches max-factor.
+
+  acceleration-exponent:
+    type: int
+    default: 1
+    description: Exponent for the acceleration curve (1 = linear, 2 = quadratic, 3 = cubic).
