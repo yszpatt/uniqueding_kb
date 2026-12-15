@@ -26,9 +26,9 @@
   input-type = <INPUT_EV_REL>;
   track-remainders;
   min-factor = <500>;
-  max-factor = <2200>;
+  max-factor = <1500>;
   speed-threshold = <1000>;
-  speed-max = <4500>;
+  speed-max = <5500>;
   acceleration-exponent = <2>;
 };
 
