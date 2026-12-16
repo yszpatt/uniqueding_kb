@@ -1,21 +1,319 @@
-# UniqueDing Keyboard
+# UniqueDing KB — Charybdis 5x6 轨迹球分体键盘（ZMK 固件与中文使用手册）
 
-## charybdis 5x6 with trackball
+> 本分支基于 `UniqueDing/uniqueding_kb` (`charybdis_5x6_trackball`) 定制优化：已开启 **ZMK Studio USB 串口改键**、**免解锁编辑**，并内嵌优化了 **PMW3360 轨迹球加速度曲线与平滑度**。
 
-![img](keyboard.jpg)
+---
 
-- Module use by dactyl_manuform_r_track
+## 目录
 
-* Firmware use by zmk
+1. [硬件与固件概览](#一硬件与固件概览)
+2. [8 个功能层与切换方式总览](#二8-个功能层与切换方式总览)
+3. [各层完整键位图（62 键图文对照）](#三各层完整键位图62-键图文对照)
+4. [蓝牙多设备配对与排查指南](#四蓝牙多设备配对与排查指南)
+5. [轨迹球操作与加速度调优说明](#五轨迹球操作与加速度调优说明)
+6. [ZMK Studio 插线在线改键教程](#六zmk-studio-插线在线改键教程)
+7. [源码编译与刷机更新说明](#七源码编译与刷机更新说明)
+8. [上游参考致谢](#八上游参考致谢)
 
-* Board: nano_nice_v2
+---
 
-- trackball use by PMW3360
+## 一、硬件与固件概览
 
-## reference
+![Charybdis 5x6 实物图](keyboard.jpg)
 
-- [https://github.com/Schievel1/dactyl_manuform_r_track](https://github.com/Schievel1/dactyl_manuform_r_track)
+- **键盘型号**：Charybdis 5×6 分体轨迹球人体工学键盘（共 **62 键**：左手 32 键 + 右手 30 键）
+- **蓝牙名称**：`uniqueding-kb`
+- **主控与内核**：`nice!nano` / `nice_nano_v2`（`nRF52840`），ZMK `v0.3.0`（Zephyr OS v3.5.0）
+- **左右半边角色划分**：
+  - **右手为主控端（Central，30 键）**：集成 `PMW3360` 轨迹球、USB 有线输出、蓝牙主机广播（最多 5 台设备）以及 **ZMK Studio USB 串口改键**。插电脑有线改键或单边连蓝牙时，**USB 线必须插在右手**。
+  - **左手为从机端（Peripheral，32 键）**：`CONFIG_ZMK_USB=n`，仅通过无线与右手通信，插 USB 线到左手只用于充电和进 U 盘刷机（不向电脑输出按键）。
+- **功耗与消抖设置**：
+  - 空闲超时：`60 秒`（`CONFIG_ZMK_IDLE_TIMEOUT=60000`）
+  - 深度休眠超时：`2.5 小时`（`CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=9000000`）
+  - 按键消抖：按下/释放均 `15ms`
 
-* [https://zmk.dev/](https://zmk.dev)
+---
 
-* [https://github.com/DoctorWangWang/charybdis-cirque-nano-zmk-config](https://github.com/DoctorWangWang/charybdis-cirque-nano-zmk-config)
+## 二、8 个功能层与切换方式总览
+
+> **核心概念**：ZMK 采用**分层触发**而非“上下翻页循环切层”。不同功能层通过在主层按住或轻按/长按（Hold-Tap）特定按键进入；松开即回到当前基础层（`To Layer` 除外）。
+
+| 层号 | 层名 | 功能定位 | 如何进入 / 退出 |
+| :---: | :--- | :--- | :--- |
+| **L0** | **`DEF`** | 开机默认打字层（源码出厂为 Colemak；若在 ZMK Studio 已改为 QWERTY 则以已保存键位为准） | 开机默认；或在 `L5 (FN)` 按右手第 2 行第 2 颗（`TO DEF`）锁回 |
+| **L1** | **`QWE`** | 备用标准 QWERTY 层 | 在 `L5 (FN)` 按右手第 2 行第 1 颗（`TO QWE`）锁定切换 *(注)* |
+| **L2** | **`SYM`** | 常用编程符号层（`!@#$%`、`[]{}`、`|`、`()`、`~^` 等） | **长按**右手第 3 行最右侧 `'`（单引号）键（轻按输出 `'`） |
+| **L3** | **`NUM`** | 数字键盘 + 四则运算符号层（`0-9`、`+-*/=`） | **长按**右手拇指下排第 1 颗 `BSPC`（退格）键（轻按退格） |
+| **L4** | **`NAV`** | `F1–F14` 功能键 + 方向导航 + **轨迹球 1/4 精细降速模式** | **长按**左手第 2 行最左侧 `TAB` 键（轻按输出 `Tab`） |
+| **L5** | **`FN`** | **蓝牙槽位切换（`BT 0~4`）/ 清除绑定（`BT_CLR`）/ USB 与蓝牙输出切换** | **长按**右手拇指下排第 2 颗 `DEL` 键（轻按 `Del`） |
+| **L6** | **`MSE`** | 鼠标左/中/右键、侧键 4/5、滚轮方向键 + 左手单手快捷复制粘贴 | **按住**左手拇指下排最右第 4 颗；或**拨动轨迹球**自动临时激活 `300ms` |
+| **L7** | **`SCR`** | **轨迹球滚轮模式**（推球变成上下/左右平滑滚屏） | 处于 `L6 (MSE)` 层时，**按住**右手第 3 行第 3 颗（鼠标中键，Hold > 200ms）不放再滚球 |
+
+> **重要提示（关于 `L0` vs `L1`）**：源码里的 `L1 (QWE)` 省略了左手 `TAB` 切 `NAV`、右手 `'` 切 `SYM` 和拇指 `BSPC` 切 `NUM` 的长按切层功能。如果你习惯 QWERTY 布局，**强烈建议直接在 ZMK Studio 里把 `L0 (DEF)` 的字母改成 QWERTY 并保存**（这样就能完整保留全部切层触发键）。
+
+---
+
+## 三、各层完整键位图（62 键图文对照）
+
+> 图中颜色约定：**白色** = 普通键 · **靛紫底带下角标** = 轻按/长按复合键 · **蓝色/红色** = 蓝牙与输出控制 · **绿色** = 鼠标按键与滚轮 · **`▽`** = 穿透沿用下层 · **`·`** = 无定义空键。
+
+### 1. L0：`DEF`（默认打字层 — 出厂 Colemak，含完整切层触发键）
+
+> **切换方式**：开机默认生效；若切到了 `L1 (QWE)`，可在 `L5 (FN)` 按右手第 2 行第 2 颗 `TO DEF` 锁回。
+
+![L0 DEF 键位图](docs/keymap_images/keymap_L0_DEF.png)
+
+<details>
+<summary>展开查看 L0 (DEF) 文字键位表</summary>
+
+| 行 | L1 | L2 | L3 | L4 | L5 | L6 | | R1 | R2 | R3 | R4 | R5 | R6 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第 1 行** | `` ` `` | `1` | `2` | `3` | `4` | `5` | | `6` | `7` | `8` | `9` | `0` | `BSPC` |
+| **第 2 行** | **`LT(NAV, TAB)`** | `Q` | `W` | `F` | `P` | `G` | | `J` | `L` | `U` | `Y` | `;` | `\` |
+| **第 3 行** | `MT(LCtrl, ESC)` | `A` | `R` | `S` | `T` | `D` | | `H` | `N` | `E` | `I` | `O` | **`LT(SYM, ')`** |
+| **第 4 行** | `LSHIFT` | `Z` | `X` | `C` | `V` | `B` | | `K` | `M` | `,` | `.` | `/` | `RSHIFT` |
+
+| 拇指排 | 左拇指 1 | 左拇指 2 | 左拇指 3 | 左拇指 4 | | 右拇指 1 | 右拇指 2 | 右拇指 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **上排（第 5 行）** | `[` | `]` | `SPACE` | `LALT` | | `ENTER` | `-` | `=` |
+| **下排（第 6 行）** | `Ctrl+Shift` | `LCTRL` | `LGUI` | **`MO(MSE)`** | | **`LT(NUM, BSPC)`** | **`LT(FN, DEL)`** | `ESC` |
+
+</details>
+
+---
+
+### 2. L1：`QWE`（备用标准 QWERTY 层）
+
+> **切换方式**：在 `L5 (FN)` 按右手第 2 行第 1 颗 `TO QWE` 锁定切换（注意本层不含 `TAB`/`'`/`BSPC` 长按切层）。
+
+![L1 QWE 键位图](docs/keymap_images/keymap_L1_QWE.png)
+
+<details>
+<summary>展开查看 L1 (QWE) 文字键位表</summary>
+
+| 行 | L1 | L2 | L3 | L4 | L5 | L6 | | R1 | R2 | R3 | R4 | R5 | R6 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第 1 行** | `` ` `` | `1` | `2` | `3` | `4` | `5` | | `6` | `7` | `8` | `9` | `0` | `BSPC` |
+| **第 2 行** | `TAB` | `Q` | `W` | `E` | `R` | `T` | | `Y` | `U` | `I` | `O` | `P` | `\` |
+| **第 3 行** | `CAPS` | `A` | `S` | `D` | `F` | `G` | | `H` | `J` | `K` | `L` | `;` | `'` |
+| **第 4 行** | `LSHIFT` | `Z` | `X` | `C` | `V` | `B` | | `N` | `M` | `,` | `.` | `/` | `RSHIFT` |
+
+| 拇指排 | 左拇指 1 | 左拇指 2 | 左拇指 3 | 左拇指 4 | | 右拇指 1 | 右拇指 2 | 右拇指 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **上排（第 5 行）** | `[` | `]` | `SPACE` | `LALT` | | `ENTER` | `-` | `=` |
+| **下排（第 6 行）** | `Ctrl+Shift` | `LCTRL` | `LGUI` | **`MO(MSE)`** | | `RALT` | **`LT(FN, DEL)`** | `ESC` |
+
+</details>
+
+---
+
+### 3. L2：`SYM`（编程符号层）
+
+> **切换方式**：**长按** 右手第 3 行最右侧 `'`（单引号）进入，松开恢复。
+
+![L2 SYM 键位图](docs/keymap_images/keymap_L2_SYM.png)
+
+<details>
+<summary>展开查看 L2 (SYM) 文字键位表</summary>
+
+| 行 | L1 | L2 | L3 | L4 | L5 | L6 | | R1 | R2 | R3 | R4 | R5 | R6 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第 1 行** | - | - | - | - | - | - | | - | - | - | - | - | - |
+| **第 2 行** | `TAB` | `!` | `@` | `#` | `$` | `%` | | - | - | - | - | - | - |
+| **第 3 行** | `BSPC` | `[` | `]` | `{` | `}` | `\|` | | - | `(` | `)` | - | - | - |
+| **第 4 行** | `LSHIFT` | `\` | `&` | `` ` `` | `~` | `^` | | - | - | - | - | - | `RSHIFT` |
+
+| 拇指排 | 左拇指 1 | 左拇指 2 | 左拇指 3 | 左拇指 4 | | 右拇指 1 | 右拇指 2 | 右拇指 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **上排（第 5 行）** | - | - | `TRANS` | `TRANS` | | `TRANS` | - | - |
+| **下排（第 6 行）** | `TRANS` | `TRANS` | `TRANS` | `TRANS` | | `TRANS` | `TRANS` | `TRANS` |
+
+</details>
+
+---
+
+### 4. L3：`NUM`（数字与四则运算层）
+
+> **切换方式**：**长按** 右手拇指下排第 1 颗 `BSPC`（退格）进入，松开恢复。
+
+![L3 NUM 键位图](docs/keymap_images/keymap_L3_NUM.png)
+
+<details>
+<summary>展开查看 L3 (NUM) 文字键位表</summary>
+
+| 行 | L1 | L2 | L3 | L4 | L5 | L6 | | R1 | R2 | R3 | R4 | R5 | R6 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第 1 行** | - | - | - | - | - | - | | - | - | - | - | - | - |
+| **第 2 行** | `TAB` | `1` | `2` | `3` | `4` | `5` | | - | - | - | - | - | - |
+| **第 3 行** | `BSPC` | `6` | `7` | `8` | `9` | `0` | | - | `=` | `-` | `+` | `*` | `/` |
+| **第 4 行** | `LSHIFT` | - | `X` | `_` | `.` | - | | - | - | - | - | - | `RSHIFT` |
+
+| 拇指排 | 左拇指 1 | 左拇指 2 | 左拇指 3 | 左拇指 4 | | 右拇指 1 | 右拇指 2 | 右拇指 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **上排（第 5 行）** | - | - | `TRANS` | `TRANS` | | `TRANS` | - | - |
+| **下排（第 6 行）** | `TRANS` | `TRANS` | `TRANS` | `TRANS` | | `TRANS` | `TRANS` | `TRANS` |
+
+</details>
+
+---
+
+### 5. L4：`NAV`（F 键、方向导航与轨迹球 1/4 精细模式）
+
+> **切换方式**：**长按** 左手第 2 行最左侧 `TAB` 进入。进入本层时，轨迹球速度自动降为 **`1/4`（等效 `300 CPI`）**，适合像素级精准微调。
+
+![L4 NAV 键位图](docs/keymap_images/keymap_L4_NAV.png)
+
+<details>
+<summary>展开查看 L4 (NAV) 文字键位表</summary>
+
+| 行 | L1 | L2 | L3 | L4 | L5 | L6 | | R1 | R2 | R3 | R4 | R5 | R6 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第 1 行** | - | - | - | - | - | - | | - | - | - | - | - | - |
+| **第 2 行** | `TAB` | `F1` | `F2` | `F3` | `F4` | `F5` | | `HOME` | `PG_DN` | `PG_UP` | `END` | - | - |
+| **第 3 行** | `CAPS` | `F6` | `F7` | `F8` | `F9` | `F10` | | `LEFT` | `DOWN` | `UP` | `RIGHT` | - | - |
+| **第 4 行** | `LSHIFT` | `F11` | `F12` | `F13` | `F14` | `DEL` | | - | - | - | - | - | `RSHIFT` |
+
+| 拇指排 | 左拇指 1 | 左拇指 2 | 左拇指 3 | 左拇指 4 | | 右拇指 1 | 右拇指 2 | 右拇指 3 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **上排（第 5 行）** | - | - | `TRANS` | `TRANS` | | `TRANS` | - | - |
+| **下排（第 6 行）** | `TRANS` | `TRANS` | `TRANS` | `TRANS` | | `TRANS` | `TRANS` | `TRANS` |
+
+</details>
+
+---
+
+### 6. L5：`FN`（蓝牙槽位、清除绑定与输出通道切换）
+
+> **切换方式**：**长按** 右手拇指下排第 2 颗 `DEL` 进入（左半边及拇指区全为空，仅右手第 2–4 行有效）。
+
+![L5 FN 键位图](docs/keymap_images/keymap_L5_FN.png)
+
+<details>
+<summary>展开查看 L5 (FN) 文字键位表</summary>
+
+| 右手行位 | R1 | R2 | R3 | R4 | R5 | R6 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第 2 行** | **`TO QWE`**（切至 L1） | **`TO DEF`**（切回 L0） | - | - | - | - |
+| **第 3 行** | **`BT 0`** | **`BT 1`** | **`BT 2`** | **`BT 3`** | **`BT 4`** | **`BT_CLR`（清当前槽位）** |
+| **第 4 行** | **`OUT_BLE`**（切蓝牙） | **`OUT_USB`**（切有线） | - | - | - | - |
+
+</details>
+
+---
+
+### 7. L6：`MSE`（鼠标按键与单手快捷剪贴层）
+
+> **切换方式**：**按住** 左手拇指下排第 4 颗键进入；或**直接拨动轨迹球**自动临时激活 `300ms`（停止移动后自动退出）。左手 `Ctrl/Shift` + `A/Z/X/C/V` 方便单手用轨迹球时全选、撤销、剪切、复制、粘贴。
+
+![L6 MSE 键位图](docs/keymap_images/keymap_L6_MSE.png)
+
+<details>
+<summary>展开查看 L6 (MSE) 文字键位表</summary>
+
+| 行 | L1 | L2 | L3 | L4 | L5 | L6 | | R1 | R2 | R3 | R4 | R5 | R6 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **第 1 行** | - | - | - | - | - | - | | - | - | - | - | - | - |
+| **第 2 行** | - | - | - | - | - | - | | `滚轮左` | `滚轮下` | `滚轮上` | `滚轮右` | - | - |
+| **第 3 行** | `MT(LCtrl, ESC)` | `A` | - | - | - | - | | - | **`左键`** | **`LTM(SCR, 中键)`** | **`右键`** | - | - |
+| **第 4 行** | `LSHIFT` | `Z` | `X` | `C` | `V` | - | | - | **`侧键4(后退)`** | **`侧键5(前进)`** | - | - | - |
+
+</details>
+
+---
+
+### 8. L7：`SCR`（轨迹球平滑滚轮模式）
+
+> **切换方式**：处于 `L6 (MSE)` 层时，**长按** 右手第 3 行第 3 颗鼠标中键（`LTM(SCR, MCLK)` 超过 `200ms`）不放，此时拨动轨迹球即变为上下/左右平滑滚轮（`1/5` 缩放 + 平滑滚动）；轻按该键为鼠标中键点击。
+
+![L7 SCR 键位图](docs/keymap_images/keymap_L7_SCR.png)
+
+<details>
+<summary>展开查看 L7 (SCR) 文字键位表</summary>
+
+按键布局与 `L6 (MSE)` 完全一致，核心区别在于开启了 `&zip_xy_to_scroll_mapper`，将轨迹球的 X/Y 物理位移实时映射为垂直与水平滚轮滚动。
+
+</details>
+
+---
+
+## 四、蓝牙多设备配对与排查指南
+
+1. **多设备绑定（1 个槽位 = 1 台主机，最多 5 台）**：
+   - 第 1 台设备：按住 `DEL` + 第 3 行第 1 颗（`BT 0`），再到电脑/手机蓝牙搜索 `uniqueding-kb` 配对。
+   - 第 2 台设备：按住 `DEL` + 第 3 行第 2 颗（`BT 1`），切到空槽位后再配对新设备（第 3~5 台同理使用 `BT 2 ~ BT 4`）。
+   - 日常切换：直接按 `DEL + BT 0~4` 即可在已配对设备间切换。
+2. **清除当前槽位绑定（`BT_CLR`）**：
+   - 遇到“无法配对”或“PIN 码/密钥错误”时：先切到要清除的槽位（`DEL + BT 0~4`），再按 **`DEL + 右手第 3 行最右第 6 颗（BT_CLR）`**（只清当前槽位，不影响其余槽位），同时在手机/电脑蓝牙列表中把旧的 `uniqueding-kb` **取消配对/忽略此设备** 后重新配对。
+3. **USB / 蓝牙输出通道切换**：
+   - 右手插着 USB 线供电、但想把输入发给蓝牙配对的平板/手机时：按 **`DEL + 右手第 4 行第 1 颗（OUT_BLE）`**。
+   - 插线切回电脑有线模式：按 **`DEL + 右手第 4 行第 2 颗（OUT_USB）`**。
+4. **分体工作提示**：蓝牙广播与连接由**右手**负责；正常使用前记得打开**左手电源开关**，左手会自动把按键无线发给右手。
+
+---
+
+## 五、轨迹球操作与加速度调优说明
+
+### 1. 当前固件参数（已内置优化）
+- **硬件传感器**：`PMW3360`，硬件基准 **`1200 CPI`**（[`charybdis_cirque.dtsi`](boards/arm/charybdis_cirque/charybdis_cirque.dtsi#L160)）
+- **内嵌加速度处理器**：[`src/input_processor_accel.c`](src/input_processor_accel.c)（修复了停顿/换向残留余数吞帧及首帧时间差问题）
+- **当前加速曲线**（[`charybdis_cirque.keymap`](boards/arm/charybdis_cirque/charybdis_cirque.keymap#L25-L33)）：
+  - `min-factor = <700>`（`0.70x`，慢移/常规等效 **`840 CPI`**，开启 `track-remainders` 小数余数累积）
+  - `max-factor = <1250>`（`1.25x`，快速甩球上限等效 **`1500 CPI`**，控制过冲）
+  - `speed-threshold = <1400>`，`speed-max = <5000>`，`acceleration-exponent = <1>`（线性递增）
+- **蓝牙回报率与平滑滚轮**（[`charybdis_cirque_right_defconfig`](boards/arm/charybdis_cirque/charybdis_cirque_right_defconfig#L57-L59)）：
+  - `CONFIG_BT_PERIPHERAL_PREF_MIN_INT=6` / `MAX_INT=12`（`7.5ms~15ms`）
+  - `CONFIG_ZMK_POINTING_SMOOTH_SCROLLING=y`
+
+### 2. 日常使用与微调建议
+- **Windows 系统设置**：建议在 Windows **鼠标 -> 其他鼠标设置 -> 指针选项** 中**取消勾选“提高指针精确度”**（避免系统加速与键盘曲线叠加）；若只需微调 ±10%~20% 快慢，直接在 Windows 调节“鼠标指针速度”即可免刷机生效。
+- **精细模式**：随时按住左手 **`Tab`（`NAV` 层）** 即可临时以 **`300 CPI`** 慢速精准移动。
+- **物理清洁**：如感觉球体有“先卡一下再窜出去”的静摩擦感，可定期取出轨迹球擦拭球面和球座内的 3 颗支撑珠。
+
+---
+
+## 六、ZMK Studio 插线在线改键教程
+
+固件已在右手启用 `studio-rpc-usb-uart` 与免解锁（`CONFIG_ZMK_STUDIO_LOCKING=n`）：
+
+1. 用 USB 数据线将**右手（主控端）**插到电脑上（正常开机状态，不是 U 盘模式；建议同时打开左手电源）。
+2. 使用 Chrome / Edge 打开 [https://zmk.studio](https://zmk.studio)（或打开 ZMK Studio 桌面客户端）。
+3. 点击连接，选择 **Serial（串行端口）**，选中 `uniqueding-kb` 对应的 COM 端口即可直接进入编辑。
+4. **常用 `Behavior` 说明**：
+   - `Key Press`：普通单键
+   - `Momentary Layer`：按住切层、松开恢复（对应 `&mo`）
+   - `Layer-Tap`：轻按输出键值、长按切层（对应 `&lt`）
+   - `To Layer`：按一下锁定切换到指定层（对应 `&to`）
+   - `Transparent`：副层留空，穿透沿用下层键位
+   - `Bluetooth` / `Output Selection`：蓝牙槽位/清除与 USB/BLE 切换
+5. **务必保存**：每次改完键位后，点击右上角的 **💾 软盘保存图标** 才会永久写入芯片（否则重启会丢失）。
+
+---
+
+## 七、源码编译与刷机更新说明
+
+### 1. 修改源码并重新编译
+1. 调整 [`charybdis_cirque.keymap`](boards/arm/charybdis_cirque/charybdis_cirque.keymap) 等配置后推送到 GitHub：
+   ```powershell
+   git -c http.sslBackend=openssl push origin charybdis_5x6_trackball
+   ```
+2. 等待 GitHub Actions（`Actions -> Build`）运行完成，下载最新的 `firmware.zip`。
+
+### 2. 日常更新固件（保留改键和蓝牙配对）
+- 如果只是调整轨迹球曲线或右侧配置：**只将新的 `charybdis_cirque_right-zmk.uf2` 刷入右手即可**（双击右手复位键进入 U 盘拖入 `.uf2`），**切勿刷入 `settings_reset`**，这样你在 ZMK Studio 中保存的按键和蓝牙绑定都会完整保留。
+
+### 3. 彻底清空 NVS 重置（仅在蓝牙彻底错乱或想清空 Studio 改键时使用）
+1. **清空 NVS**：左右两半分别双击复位进 U 盘，各拖入一次 `settings_reset-nice_nano_v2-zmk.uf2` 并等待自动重启。
+2. **刷回正式固件**：
+   - 右手进 U 盘 -> 拖入 `charybdis_cirque_right-zmk.uf2`
+   - 左手进 U 盘 -> 拖入 `charybdis_cirque_left-zmk.uf2`
+   *(注意切勿把左右手固件刷反。)*
+
+---
+
+## 八、上游参考致谢
+
+- [UniqueDing/uniqueding_kb](https://github.com/UniqueDing/uniqueding_kb)
+- [Schievel1/dactyl_manuform_r_track](https://github.com/Schievel1/dactyl_manuform_r_track)
+- [DoctorWangWang/charybdis-cirque-nano-zmk-config](https://github.com/DoctorWangWang/charybdis-cirque-nano-zmk-config)
+- [oleksandrmaslov/zmk-pointing-acceleration](https://github.com/oleksandrmaslov/zmk-pointing-acceleration)
+- [ZMK Firmware](https://zmk.dev/)
