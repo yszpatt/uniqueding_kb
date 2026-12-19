@@ -260,9 +260,9 @@
 - **硬件传感器**：`PMW3360`，硬件基准 **`1200 CPI`**（[`charybdis_cirque.dtsi`](boards/arm/charybdis_cirque/charybdis_cirque.dtsi#L160)）
 - **内嵌加速度处理器**：[`src/input_processor_accel.c`](src/input_processor_accel.c)（修复了停顿/换向残留余数吞帧及首帧时间差问题）
 - **当前加速曲线**（[`charybdis_cirque.keymap`](boards/arm/charybdis_cirque/charybdis_cirque.keymap#L25-L33)）：
-  - `min-factor = <700>`（`0.70x`，慢移/常规等效 **`840 CPI`**，开启 `track-remainders` 小数余数累积）
-  - `max-factor = <1250>`（`1.25x`，快速甩球上限等效 **`1500 CPI`**，控制过冲）
-  - `speed-threshold = <1400>`，`speed-max = <5000>`，`acceleration-exponent = <1>`（线性递增）
+  - `min-factor = <500>`（`0.50x`，慢移/小幅度移动等效 **`600 CPI`**，开启 `track-remainders` 小数余数累积且首帧不吞步）
+  - `max-factor = <1050>`（`1.05x`，快速甩球上限等效 **`1260 CPI`**，控制过冲）
+  - `speed-threshold = <1600>`，`speed-max = <5500>`，`acceleration-exponent = <1>`（线性递增）
 - **蓝牙回报率与平滑滚轮**（[`charybdis_cirque_right_defconfig`](boards/arm/charybdis_cirque/charybdis_cirque_right_defconfig#L57-L59)）：
   - `CONFIG_BT_PERIPHERAL_PREF_MIN_INT=6` / `MAX_INT=12`（`7.5ms~15ms`）
   - `CONFIG_ZMK_POINTING_SMOOTH_SCROLLING=y`
